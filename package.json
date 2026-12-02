@@ -1,0 +1,20 @@
+{
+  "name": "apart_ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApartAI Workspace Root",
+  "scripts": {
+    "dev": "npm --prefix apartment-management-system run dev",
+    "start": "npm --prefix apartment-management-system start",
+    "build": "npm --prefix apartment-management-system run build",
+    "db:start": "npm --prefix apartment-management-system run db:start",
+    "dev:backend": "npm --prefix apartment-management-system run dev:backend",
+    "dev:frontend": "npm --prefix apartment-management-system run dev:frontend",
+    "prisma:generate": "npm --prefix apartment-management-system run prisma:generate",
+    "prisma:migrate": "npm --prefix apartment-management-system run prisma:migrate",
+    "prisma:seed": "npm --prefix apartment-management-system run prisma:seed",
+    "prisma:studio": "npm --prefix apartment-management-system/backend run prisma:studio",
+    "studio": "npm --prefix apartment-management-system/backend run prisma:studio",
+    "studio:all": "npm --prefix apartment-management-system run studio:all"
+  }
+}

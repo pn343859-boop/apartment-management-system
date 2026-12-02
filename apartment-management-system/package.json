@@ -1,0 +1,37 @@
+{
+  "name": "apartment-management-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-stack AI-powered Apartment Management System with PostgreSQL, Prisma, Express, React, and Gemini AI",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "start": "concurrently -k -n \"DB,BACKEND,FRONTEND\" -c \"magenta,blue,green\" \"npm run db:start --workspace=backend\" \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\"",
+    "db:start": "npm run db:start --workspace=backend",
+    "dev": "concurrently -k -n \"DB,BACKEND,FRONTEND\" -c \"magenta,blue,green\" \"npm run db:start --workspace=backend\" \"npm run dev --workspace=backend\" \"npm run dev --workspace=frontend\"",
+    "dev:backend": "npm run dev --workspace=backend",
+    "dev:frontend": "npm run dev --workspace=frontend",
+    "build": "npm run build --workspace=backend && npm run build --workspace=frontend",
+    "prisma:generate": "npm run prisma:generate --workspace=backend",
+    "prisma:migrate": "npm run prisma:migrate --workspace=backend",
+    "prisma:seed": "npm run prisma:seed --workspace=backend",
+    "studio": "npm run prisma:studio --workspace=backend",
+    "studio:all": "concurrently -k -n \"DB,STUDIO\" -c \"magenta,cyan\" \"npm run db:start --workspace=backend\" \"npm run prisma:studio --workspace=backend\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "keywords": [
+    "apartment-management",
+    "react",
+    "express",
+    "prisma",
+    "postgresql",
+    "gemini-ai",
+    "rbac"
+  ],
+  "author": "",
+  "license": "ISC"
+}

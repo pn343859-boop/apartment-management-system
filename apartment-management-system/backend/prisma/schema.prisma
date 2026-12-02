@@ -1,0 +1,704 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ----------------------------------------------------
+// ENUMS
+// ----------------------------------------------------
+
+enum Role {
+  ADMIN
+  RESIDENT
+  STAFF
+  SECURITY
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+  REVOKED
+}
+
+enum ChargeType {
+  MAINTENANCE
+  WATER
+  ELECTRICITY
+  PARKING
+  RENT
+  REPAIR
+  LATE_FEE
+  SECURITY_CHARGE
+  SPECIAL_MAINTENANCE
+  OTHER
+}
+
+enum ChargeStatus {
+  PENDING
+  PAID
+  PARTIALLY_PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentStatus {
+  SUCCESS
+  FAILED
+  PENDING
+  REFUNDED
+}
+
+enum SalaryStatus {
+  PENDING
+  PAID
+  PROCESSING
+}
+
+enum Shift {
+  MORNING
+  EVENING
+  NIGHT
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  HALF_DAY
+  LATE
+  ON_LEAVE
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EMERGENCY
+  UNPAID
+}
+
+enum IssueCategory {
+  WATER_LEAKAGE
+  LIFT_PROBLEM
+  ELECTRICITY
+  CLEANING
+  PARKING
+  PLUMBING
+  SECURITY
+  OTHER
+}
+
+enum IssuePriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IssueStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum VisitorStatus {
+  CHECKED_IN
+  CHECKED_OUT
+  REJECTED
+}
+
+enum DeliveryStatus {
+  RECEIVED_AT_GATE
+  COLLECTED_BY_RESIDENT
+  RETURNED
+}
+
+enum NoticeAudience {
+  ALL
+  RESIDENTS
+  STAFF
+  SECURITY
+}
+
+enum NoticePriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum NoticeCategory {
+  GENERAL
+  MAINTENANCE
+  SECURITY_ALERT
+  EVENT
+  FINANCIAL
+  EMERGENCY
+  RULES_REGULATIONS
+}
+
+enum FacilityType {
+  CLUBHOUSE
+  TENNIS_COURT
+  BADMINTON_COURT
+  SWIMMING_POOL
+  PARTY_HALL
+  GYM
+  ROOFTOP_TERRACE
+  MEETING_ROOM
+  SQUASH_COURT
+  OTHER
+}
+
+enum BookingStatus {
+  PENDING_APPROVAL
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum NotificationType {
+  PAYMENT_SUCCESS
+  PAYMENT_REMINDER
+  DELIVERY
+  VISITOR
+  SALARY_CREDITED
+  NOTICE
+  COMPLAINT_UPDATE
+  INVITATION
+  PASSWORD_RESET
+  BUILDING_ANNOUNCEMENT
+  BOOKING_REQUEST
+  BOOKING_CONFIRMED
+  BOOKING_REJECTED
+  BOOKING_CANCELLED
+}
+
+enum AIMessageRole {
+  USER
+  ASSISTANT
+  SYSTEM
+  TOOL
+}
+
+// ----------------------------------------------------
+// CORE MODELS
+// ----------------------------------------------------
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         Role
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  // Multi-Building Association
+  buildingId   String?
+  building     Building? @relation(fields: [buildingId], references: [id], onDelete: SetNull)
+
+  // Profiles
+  adminProfile    AdminProfile?
+  residentProfile ResidentProfile?
+  staffProfile    StaffProfile?
+  securityProfile SecurityProfile?
+
+  // Relations
+  ownedBuildings    Building[]     @relation("OwnedBuildings")
+  sentInvitations   Invitation[]   @relation("AdminInvitations")
+  payments          Payment[]
+  salaries          Salary[]       @relation("EmployeeSalaries")
+  attendances       Attendance[]
+  leaves            Leave[]
+  reportedIssues    Issue[]        @relation("ReportedIssues")
+  assignedIssues    Issue[]        @relation("AssignedIssues")
+  createdNotices        Notice[]               @relation("AdminNotices")
+  noticeAcknowledgments NoticeAcknowledgment[]
+  residentBookings      Booking[]              @relation("ResidentBookings")
+  approvedBookings      Booking[]              @relation("ApprovedBookings")
+  notifications         Notification[]
+  aiConversations   AIConversation[]
+  auditLogs         AuditLog[]
+
+  @@index([email])
+  @@index([role])
+  @@index([buildingId])
+}
+
+model AdminProfile {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String?  @default("Property Administrator")
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model ResidentProfile {
+  id             String    @id @default(uuid())
+  userId         String    @unique
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  flatId         String
+  flat           Flat      @relation(fields: [flatId], references: [id], onDelete: Restrict)
+  isPrimaryOwner Boolean   @default(false)
+  moveInDate     DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([flatId])
+}
+
+model StaffProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  designation    String   // e.g. Cleaner, Maintenance Technician, Electrician
+  monthlySalary  Decimal  @db.Decimal(10, 2)
+  assignedShift  Shift    @default(MORNING)
+  joiningDate    DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model SecurityProfile {
+  id             String   @id @default(uuid())
+  userId         String   @unique
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeNumber    String   @unique
+  agencyName     String?
+  monthlySalary  Decimal  @db.Decimal(10, 2)
+  assignedShift  Shift    @default(MORNING)
+  joiningDate    DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Building {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique // e.g. "BLD-A"
+  location    String?
+  address     String
+  city        String
+  state       String
+  pincode     String
+  totalFloors Int      @default(1)
+  ownerId     String?
+  owner       User?    @relation("OwnedBuildings", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  flats         Flat[]
+  users         User[]
+  invitations   Invitation[]
+  charges       Charge[]
+  attendances   Attendance[]
+  salaries      Salary[]
+  issues        Issue[]
+  visitors      Visitor[]
+  deliveries    Delivery[]
+  notices       Notice[]
+  facilities    Facility[]
+  bookings      Booking[]
+
+  @@index([code])
+  @@index([ownerId])
+}
+
+model Flat {
+  id          String   @id @default(uuid())
+  buildingId  String
+  building    Building @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatNumber  String   // e.g. "A-101"
+  floor       Int
+  block       String?
+  bhkType     String?  // e.g. "2BHK", "3BHK"
+  areaSqFt    Float?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  residents   ResidentProfile[]
+  charges     Charge[]
+  invitations Invitation[]
+  visitors    Visitor[]
+  deliveries  Delivery[]
+  issues      Issue[]
+  bookings    Booking[]
+
+  @@unique([buildingId, flatNumber])
+  @@index([buildingId])
+}
+
+model Invitation {
+  id          String           @id @default(uuid())
+  token       String           @unique // Secure passkey
+  email       String?
+  role        Role
+  status      InvitationStatus @default(PENDING)
+  buildingId  String
+  building    Building         @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatId      String?
+  flat        Flat?            @relation(fields: [flatId], references: [id], onDelete: SetNull)
+  createdById String
+  createdBy   User             @relation("AdminInvitations", fields: [createdById], references: [id], onDelete: Restrict)
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([token])
+  @@index([buildingId])
+  @@index([status])
+}
+
+model Charge {
+  id          String       @id @default(uuid())
+  buildingId  String
+  building    Building     @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatId      String
+  flat        Flat         @relation(fields: [flatId], references: [id], onDelete: Cascade)
+  type        ChargeType
+  title       String
+  description String?
+  amount      Decimal      @db.Decimal(10, 2)
+  dueDate     DateTime
+  status      ChargeStatus @default(PENDING)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  payments    Payment[]
+
+  @@index([buildingId])
+  @@index([flatId])
+  @@index([status])
+  @@index([dueDate])
+}
+
+model Payment {
+  id              String        @id @default(uuid())
+  chargeId        String
+  charge          Charge        @relation(fields: [chargeId], references: [id], onDelete: Restrict)
+  userId          String        // Resident who paid
+  user            User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  amountPaid      Decimal       @db.Decimal(10, 2)
+  status          PaymentStatus @default(SUCCESS)
+  transactionRef  String        @unique
+  paymentMethod   String        @default("SIMULATED_UPI")
+  paidAt          DateTime      @default(now())
+  notes           String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([chargeId])
+  @@index([userId])
+  @@index([transactionRef])
+}
+
+model Salary {
+  id             String       @id @default(uuid())
+  userId         String       // Employee (Staff or Security)
+  user           User         @relation("EmployeeSalaries", fields: [userId], references: [id], onDelete: Restrict)
+  buildingId     String
+  building       Building     @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  month          String       // e.g. "2026-09"
+  amount         Decimal      @db.Decimal(10, 2)
+  status         SalaryStatus @default(PENDING)
+  paidAt         DateTime?
+  transactionRef String?      @unique
+  notes          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([userId, month])
+  @@index([buildingId])
+  @@index([month])
+}
+
+model Attendance {
+  id          String           @id @default(uuid())
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  buildingId  String
+  building    Building         @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  date        DateTime         @db.Date
+  shift       Shift            @default(MORNING)
+  checkIn     DateTime?
+  checkOut    DateTime?
+  totalHours  Float?           @default(0)
+  status      AttendanceStatus @default(PRESENT)
+  notes       String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([userId, date])
+  @@index([buildingId])
+  @@index([date])
+}
+
+model Leave {
+  id          String      @id @default(uuid())
+  userId      String
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leaveType   LeaveType
+  startDate   DateTime    @db.Date
+  endDate     DateTime    @db.Date
+  reason      String
+  status      LeaveStatus @default(PENDING)
+  reviewedBy  String?
+  reviewNotes String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Issue {
+  id          String        @id @default(uuid())
+  title       String
+  description String
+  category    IssueCategory
+  priority    IssuePriority @default(MEDIUM)
+  status      IssueStatus   @default(OPEN)
+  buildingId  String
+  building    Building      @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatId      String?
+  flat        Flat?         @relation(fields: [flatId], references: [id], onDelete: SetNull)
+  reporterId  String
+  reporter    User          @relation("ReportedIssues", fields: [reporterId], references: [id], onDelete: Cascade)
+  assignedToId String?
+  assignedTo  User?         @relation("AssignedIssues", fields: [assignedToId], references: [id], onDelete: SetNull)
+  resolution  String?
+  resolvedAt  DateTime?
+  rating      Int?
+  feedback    String?
+  closedAt    DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([buildingId])
+  @@index([status])
+  @@index([reporterId])
+}
+
+model Visitor {
+  id          String        @id @default(uuid())
+  buildingId  String
+  building    Building      @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatId      String
+  flat        Flat          @relation(fields: [flatId], references: [id], onDelete: Cascade)
+  name        String
+  phone       String?
+  purpose     String
+  vehicleNo   String?
+  entryTime   DateTime      @default(now())
+  exitTime    DateTime?
+  status      VisitorStatus @default(CHECKED_IN)
+  notes       String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([buildingId])
+  @@index([flatId])
+  @@index([entryTime])
+}
+
+model Delivery {
+  id              String         @id @default(uuid())
+  buildingId      String
+  building        Building       @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  flatId          String
+  flat            Flat           @relation(fields: [flatId], references: [id], onDelete: Cascade)
+  company         String         // e.g. Amazon, Swiggy, Flipkart
+  deliveryPerson  String?
+  trackingNo      String?
+  status          DeliveryStatus @default(RECEIVED_AT_GATE)
+  receivedAtGate  DateTime       @default(now())
+  collectedAt     DateTime?
+  notes           String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([buildingId])
+  @@index([flatId])
+  @@index([receivedAtGate])
+}
+
+model Notice {
+  id              String                 @id @default(uuid())
+  buildingId      String
+  building        Building               @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  authorId        String
+  author          User                   @relation("AdminNotices", fields: [authorId], references: [id], onDelete: Restrict)
+  title           String
+  content         String
+  audience        NoticeAudience         @default(ALL)
+  priority        NoticePriority         @default(NORMAL)
+  category        NoticeCategory         @default(GENERAL)
+  isPinned        Boolean                @default(false)
+  isEmergency     Boolean                @default(false)
+  attachmentUrl   String?
+  expiresAt       DateTime?
+  acknowledgments NoticeAcknowledgment[]
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+
+  @@index([buildingId])
+  @@index([audience])
+  @@index([category])
+  @@index([isEmergency])
+  @@index([isPinned])
+}
+
+model NoticeAcknowledgment {
+  id        String   @id @default(uuid())
+  noticeId  String
+  notice    Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt    DateTime @default(now())
+
+  @@unique([noticeId, userId])
+  @@index([noticeId])
+  @@index([userId])
+}
+
+model Facility {
+  id                  String       @id @default(uuid())
+  buildingId          String
+  building            Building     @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  name                String
+  type                FacilityType @default(OTHER)
+  description         String?
+  capacity            Int          @default(10)
+  bookingFee          Decimal      @default(0) @db.Decimal(10, 2)
+  depositAmount       Decimal      @default(0) @db.Decimal(10, 2)
+  opensAt             String       @default("06:00") // "HH:mm" format
+  closesAt            String       @default("22:00") // "HH:mm" format
+  slotDurationMinutes Int          @default(60)
+  maxAdvanceDays      Int          @default(30)
+  requiresApproval    Boolean      @default(false)
+  isActive            Boolean      @default(true)
+  rules               String?
+  imageUrl            String?
+  bookings            Booking[]
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  @@index([buildingId])
+  @@index([type])
+  @@index([isActive])
+}
+
+model Booking {
+  id                 String        @id @default(uuid())
+  facilityId         String
+  facility           Facility      @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User          @relation("ResidentBookings", fields: [userId], references: [id], onDelete: Cascade)
+  flatId             String
+  flat               Flat          @relation(fields: [flatId], references: [id], onDelete: Restrict)
+  buildingId         String
+  building           Building      @relation(fields: [buildingId], references: [id], onDelete: Cascade)
+  startTime          DateTime
+  endTime            DateTime
+  guestsCount        Int           @default(1)
+  purpose            String?
+  specialRequests    String?
+  totalFee           Decimal       @default(0) @db.Decimal(10, 2)
+  depositAmount      Decimal       @default(0) @db.Decimal(10, 2)
+  status             BookingStatus @default(CONFIRMED)
+  approvedById       String?
+  approvedBy         User?         @relation("ApprovedBookings", fields: [approvedById], references: [id], onDelete: SetNull)
+  approvedAt         DateTime?
+  rejectionReason    String?
+  cancellationReason String?
+  cancelledAt        DateTime?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  @@index([facilityId])
+  @@index([userId])
+  @@index([flatId])
+  @@index([buildingId])
+  @@index([status])
+  @@index([startTime, endTime])
+}
+
+model Notification {
+  id         String           @id @default(uuid())
+  userId     String
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  message    String
+  isRead     Boolean          @default(false)
+  metadata   Json?
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model AIConversation {
+  id        String      @id @default(uuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String      @default("New Conversation")
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  messages  AIMessage[]
+
+  @@index([userId])
+}
+
+model AIMessage {
+  id             String         @id @default(uuid())
+  conversationId String
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           AIMessageRole
+  content        String
+  toolCalls      Json?
+  toolResult     Json?
+  createdAt      DateTime       @default(now())
+
+  @@index([conversationId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String   // e.g. "ADMIN_LOGIN", "CREATE_CHARGE", "UPDATE_ISSUE"
+  resource   String   // e.g. "Charge", "User", "Building"
+  resourceId String?
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([resource])
+  @@index([createdAt])
+}
